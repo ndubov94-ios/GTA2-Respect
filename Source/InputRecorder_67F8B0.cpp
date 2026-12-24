@@ -16,6 +16,7 @@
 #include "GameSession.hpp"
 #include "input_bits.hpp"
 #if defined(GTA2_PORT)
+#include "../port/src/custom_maps.hpp"
 #include "../port/src/net_hooks.hpp" // gPortServer
 #endif
 
@@ -702,7 +703,11 @@ void InputRecorder_67F8B0::save_replay_record(u32 inputs)
             mRecBuff[mRecBufIdx].mRngIdx = gpRng->get_cur_rng();
             mRecBuff[mRecBufIdx].mRngRnd = gpRng->get_rnd();
 
-            if (bConstant_replay_save == 1)
+            if (bConstant_replay_save == 1
+#if defined(GTA2_PORT)
+                && !CustomMaps::Active()
+#endif
+            )
             {
                 const s32 rec_idx = this->mRecBufIdx;
                 u32 rec_len = sizeof(InputRecord);
@@ -717,6 +722,10 @@ void InputRecorder_67F8B0::save_replay_record(u32 inputs)
 MATCH_FUNC(0x4cded0)
 void InputRecorder_67F8B0::SaveReplay()
 {
+#if defined(GTA2_PORT)
+    if (CustomMaps::Active())
+        return;
+#endif
     if (bConstant_replay_save != 1 && bDo_release_replay && mReplayState != Disabled_2 && mRecBufIdx > 0 &&
         !IsPlayingBack())
     {
@@ -996,7 +1005,11 @@ void InputRecorder_67F8B0::input_init_live(HINSTANCE hInstance)
     }
     else
     {
-        if (bDo_release_replay)
+        if (bDo_release_replay
+#if defined(GTA2_PORT)
+            && !CustomMaps::Active()
+#endif
+        )
         {
             File::CreateEmptyFile("test\\replay.rep");
             InputRecorder_67F8B0::AppendReplayHeader();
@@ -1007,7 +1020,11 @@ void InputRecorder_67F8B0::input_init_live(HINSTANCE hInstance)
     {
         if (bPlay_replay == 1)
         {
-            if (bDo_release_replay)
+            if (bDo_release_replay
+#if defined(GTA2_PORT)
+            && !CustomMaps::Active()
+#endif
+        )
             {
                 File::CreateEmptyFile("test\\replay.rep");
                 InputRecorder_67F8B0::AppendReplayHeader();
@@ -1035,7 +1052,11 @@ void InputRecorder_67F8B0::replay_save(u32* input_bits)
     {
         mReplayState = Live_0;
 
-        if (bDo_release_replay)
+        if (bDo_release_replay
+#if defined(GTA2_PORT)
+            && !CustomMaps::Active()
+#endif
+        )
         {
             File::CreateEmptyFile("test\\replay.rep");
             AppendReplayHeader();
@@ -1081,7 +1102,11 @@ u32 InputRecorder_67F8B0::get_input_bits()
                     }
                     else
                     {
-                        if (bDo_release_replay)
+                        if (bDo_release_replay
+#if defined(GTA2_PORT)
+            && !CustomMaps::Active()
+#endif
+        )
                         {
                             File::CreateEmptyFile("test\\replay.rep");
                             InputRecorder_67F8B0::AppendReplayHeader();

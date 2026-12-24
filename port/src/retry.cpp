@@ -1,4 +1,5 @@
 #include "retry.hpp"
+#include "custom_maps.hpp"
 #include "Draw.hpp"
 #include "Frontend.hpp"
 #include "Game.hpp"
@@ -99,7 +100,7 @@ bool InGame()
 
 bool Enabled()
 {
-    return PortSettings::Retry() && InGame();
+    return PortSettings::Retry() && InGame() && !CustomMaps::Active();
 }
 
 // The GOSUB depth of the job's frame on the thread running a job's script, 0 if none runs.

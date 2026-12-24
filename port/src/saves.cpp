@@ -1,4 +1,5 @@
 #include "saves.hpp"
+#include "custom_maps.hpp"
 #include "Car.hpp"
 #include "Char_Pool.hpp"
 #include "Game.hpp"
@@ -660,6 +661,8 @@ void GetSpot(Spot* pSpot)
 
 bool Autosave(const Spot* pSpot)
 {
+    if (CustomMaps::Active())
+        return false;
     char_type name[260];
     FileName(gGameSession.GetPlySlotIdx(), "auto", gGameSession.GetMainStageIdx(), name, sizeof(name));
     sWriting = kWritingAutosave;
@@ -677,6 +680,8 @@ bool Autosave(const Spot* pSpot)
 
 void WriteCheckpoint(Checkpoint kind, const Spot& spot)
 {
+    if (CustomMaps::Active())
+        return;
     char_type name[260];
     CheckpointName(gGameSession.GetPlySlotIdx(), name, sizeof(name));
     sWriting = kWritingCheckpoint;

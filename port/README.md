@@ -527,3 +527,5 @@ SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/tmp/audio.raw \
 GTA2_INPUT=100:Return,160:Return GTA2_EXIT_AT=900 GTA2GL_CAPTURE=cap,600 \
 gamescope --backend headless -W 640 -H 480 -- ./build_linux/reg2
 ```
+
+For loading maps from folders in the game menu, see [Custom maps](docs/custom-maps.md).

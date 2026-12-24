@@ -23,6 +23,7 @@
 #if defined(GTA2_PORT)
 // Port: the saves, written whole and checked, and none while a replay plays.
 #include "../port/src/saves.hpp"
+#include "../port/src/custom_maps.hpp"
 #include "../port/src/cd_scripts.hpp"
 #include "../port/src/script_versions.hpp"
 #include "../port/src/retry.hpp"
@@ -359,7 +360,7 @@ void ScriptManager::SaveGame(const char_type* pFileName)
 #if defined(GTA2_PORT)
     // Port: no save while the attract demo or a replay plays; the name kept for PortSaves::Write, as pFileName can
     // be the shared gTmpBuffer.
-    if (PortSaves::Replaying())
+    if (PortSaves::Replaying() || CustomMaps::Active())
     {
         return;
     }
@@ -700,8 +701,18 @@ void ScriptManager::LoadSubScripts()
 
             if (mbPreloadMissionScripts == 1)
             {
-                sprintf(gTmpBuffer, "data\\%s\\", mScrFileName);
-                strncat(gTmpBuffer, pEntry->get_name(), pEntry->mLength);
+#if defined(GTA2_PORT)
+                if (CustomMaps::Active())
+                {
+                    if (!CustomMaps::MissionPath(mFullScrFileName, pEntry->get_name(), gTmpBuffer, sizeof(gTmpBuffer)))
+                        FatalError(Gta2Error::FileOpenError, __FILE__, __LINE__);
+                }
+                else
+#endif
+                {
+                    sprintf(gTmpBuffer, "data\\%s\\", mScrFileName);
+                    strncat(gTmpBuffer, pEntry->get_name(), pEntry->mLength);
+                }
 #if defined(GTA2_PORT)
                 // Port: a 9.6 job is read as the official V10.3 patch's, like the main script (port/docs/script_versions.md)
                 ScriptVersions::File file;

@@ -7,6 +7,7 @@
 #include "SoundObject.hpp"
 #include "TextTable.hpp"
 #include "menu.hpp"
+#include "custom_maps.hpp"
 #include "reg2_version.h"
 #include "retry.hpp"
 #include "settings.hpp"
@@ -34,6 +35,14 @@ namespace PortOptionsMenu
 namespace
 {
 const u16 kMenuPage = 12;
+const u16 kCustomPage = 15;
+const s32 kMapsPerPage = 7;
+std::vector<CustomMaps::Map> sCustomMaps;
+s32 sCustomPage;
+s32 sCustomSelected;
+bool sCustomOpen;
+bool sCustomError;
+
 bool sShown;
 // The page and option the list of saves goes back to, and the save chosen in it.
 u16 sSavesReturnPage;
@@ -325,6 +334,212 @@ bool IsListingLevel(const PortSaves::Header& header)
     return IsLevel(sListing, header);
 }
 
+// Decode UTF-8 folder names for the frontend's 16-bit text buffer.
+void CustomText(wchar_t* out, const char* text)
+{
+    size_t n = 0;
+    const unsigned char* p = reinterpret_cast<const unsigned char*>(text);
+    while (*p && n < 49)
+    {
+        unsigned value = *p++;
+        unsigned extra = value >= 0xf0 ? 3 : value >= 0xe0 ? 2 : value >= 0xc2 ? 1 : 0;
+        if (value >= 0x80 && !extra)
+            value = '?';
+        if (extra)
+        {
+            value &= (1u << (6 - extra)) - 1;
+            for (unsigned i = 0; i < extra; ++i)
+            {
+                if ((*p & 0xc0) != 0x80)
+                {
+                    value = '?';
+                    break;
+                }
+                value = (value << 6) | (*p++ & 0x3f);
+            }
+            if (value > 0xffff || (value >= 0xd800 && value <= 0xdfff))
+                value = '?';
+        }
+        out[n++] = static_cast<wchar_t>(value);
+    }
+    out[n] = 0;
+}
+
+void CustomOption(MenuPage& page, const wchar_t* name, s32 y)
+{
+    MenuItem& item = page.mOptionsArray[page.mNumberOfOptions];
+    item.mOptionType = ENTERABLE_1;
+    item.mIsUnlocked = 1;
+    item.mXPos = 300;
+    item.mYPos = y;
+    item.mFontType = 0xFFFF;
+    wcsncpy(item.mOptionNameStr, name, 49);
+    item.mOptionNameStr[49] = 0;
+    page.mOptionStates[page.mNumberOfOptions].mIsOptionUnlocked = 1;
+    ++page.mNumberOfOptions;
+}
+
+void CustomPage(Frontend* frontend)
+{
+    MenuPage& page = frontend->mMenuPagesArray[kCustomPage];
+    page.mNumberOfOptions = 0;
+    page.mNumberOfElements = 1;
+    page.mDefaultOptionIdx = 0;
+    page.mCurrentOptionIdx = 0;
+    MenuElement& title = page.mElementsArray[0];
+    title.mElementType = STRING_TEXT_1;
+    title.mIsItDisplayed = 1;
+    title.mXpos = 300;
+    title.mYpos = 140;
+    title.mFontType = frontend->mHeadingFont;
+    title.mFontPalette = 0xFFFF;
+    wcsncpy(title.mElementNameStr, sCustomError ? L"MAP LOAD FAILED" : L"CUSTOM MAPS", 50);
+    if (sCustomError)
+    {
+        MenuElement& reason = page.mElementsArray[1];
+        reason = title;
+        reason.mYpos = 175;
+        reason.mFontType = 0xFFFF;
+        CustomText(reason.mElementNameStr, sCustomMaps[sCustomSelected].mError.c_str());
+        page.mNumberOfElements = 2;
+        CustomOption(page, L"RETRY", 220);
+        CustomOption(page, L"EXIT", 245);
+        return;
+    }
+    const s32 first = sCustomPage * kMapsPerPage;
+    const s32 count = static_cast<s32>(sCustomMaps.size());
+    s32 y = 175;
+    for (s32 i = first; i < count && i < first + kMapsPerPage; ++i)
+    {
+        wchar_t name[50];
+        CustomText(name, sCustomMaps[i].mName.c_str());
+        CustomOption(page, name, y);
+        y += 22;
+    }
+    if (!count)
+    {
+        MenuElement& empty = page.mElementsArray[1];
+        empty = title;
+        empty.mYpos = 175;
+        empty.mFontType = 0xFFFF;
+        wcsncpy(empty.mElementNameStr, L"NO CUSTOM MAPS FOUND", 50);
+        page.mNumberOfElements = 2;
+        y += 22;
+    }
+    if (sCustomPage > 0)
+    {
+        CustomOption(page, L"PREVIOUS PAGE", y);
+        y += 22;
+    }
+    if (first + kMapsPerPage < count)
+    {
+        CustomOption(page, L"NEXT PAGE", y);
+        y += 22;
+    }
+    CustomOption(page, L"BACK", y);
+}
+
+void CustomBoot(Frontend* frontend, const CustomMaps::Map& map)
+{
+    char paths[3][256];
+    const std::string* names[] = {&map.mMap, &map.mStyle, &map.mScript};
+    for (int i = 0; i < 3; ++i)
+    {
+        snprintf(paths[i], sizeof(paths[i]), "%s", names[i]->c_str());
+        for (char* p = paths[i]; *p; ++p)
+            if (*p == '/') *p = '\\';
+    }
+    fprintf(stderr, "Custom map: %s\n", map.mName.c_str());
+    gGameSession.SetMapName(paths[0]);
+    gGameSession.SetStyleName(paths[1]);
+    gGameSession.SetScriptName(paths[2]);
+    gGameSession.SetSaveFileName("");
+    gGameSession.SetMainStageIdx(0);
+    gGameSession.SetStage(0);
+    gGameSession.SetBonusStage(0);
+    gGameSession.SetLevelFinishBonusType(0);
+    gGameSession.SetStartedFromPlayBonusMenu(false);
+    CustomMaps::SetActive(true);
+    frontend->mMenuScreen = RedBar_16;
+    frontend->mState = FrontendState::Booting_Map_2;
+}
+
+bool CustomUpdate(Frontend* frontend)
+{
+#if defined(GTA2_PORT_SDL)
+    OriginalPageMouse(frontend);
+#endif
+    MenuPage& page = frontend->mMenuPagesArray[kCustomPage];
+    if (frontend->mEscapePressed)
+    {
+        if (sCustomError)
+        {
+            sCustomError = false;
+            CustomPage(frontend);
+        }
+        else
+            frontend->ChangeMenuPage(MENUPAGE_START_MENU);
+        snd1.mObjectType = PortMenu::kWentBack;
+    }
+    else if (frontend->mUpPressed || frontend->mDownPressed)
+    {
+        if (frontend->mUpPressed) page.SelectPrevOption();
+        else page.SelectNextOption();
+        snd1.mObjectType = frontend->mUpPressed ? PortMenu::kMovedUp : PortMenu::kMovedDown;
+    }
+    else if (frontend->mReturnPressed)
+    {
+        const s32 option = page.mCurrentOptionIdx;
+        if (sCustomError)
+        {
+            if (option == 0 && CustomMaps::Validate(sCustomMaps[sCustomSelected]))
+                CustomBoot(frontend, sCustomMaps[sCustomSelected]);
+            else
+            {
+                if (option != 0) sCustomError = false;
+                CustomPage(frontend);
+            }
+        }
+        else
+        {
+            const s32 first = sCustomPage * kMapsPerPage;
+            const s32 remaining = static_cast<s32>(sCustomMaps.size()) - first;
+            const s32 rows = remaining < kMapsPerPage ? remaining : kMapsPerPage;
+            if (option < rows)
+            {
+                sCustomSelected = first + option;
+                if (CustomMaps::Validate(sCustomMaps[sCustomSelected]))
+                    CustomBoot(frontend, sCustomMaps[sCustomSelected]);
+                else
+                {
+                    fprintf(stderr, "Custom map %s: %s\n", sCustomMaps[sCustomSelected].mName.c_str(),
+                            sCustomMaps[sCustomSelected].mError.c_str());
+                    sCustomError = true;
+                    CustomPage(frontend);
+                }
+            }
+            else
+            {
+                s32 action = option - rows;
+                if (sCustomPage > 0 && action-- == 0)
+                {
+                    --sCustomPage;
+                    CustomPage(frontend);
+                }
+                else if (first + kMapsPerPage < static_cast<s32>(sCustomMaps.size()) && action-- == 0)
+                {
+                    ++sCustomPage;
+                    CustomPage(frontend);
+                }
+                else
+                    frontend->ChangeMenuPage(MENUPAGE_START_MENU);
+            }
+        }
+        snd1.mObjectType = PortMenu::kEntered;
+    }
+    return true;
+}
+
 void Boot(Frontend* pFrontend, const char_type* pFileName)
 {
     snprintf(sResumeFile, sizeof(sResumeFile), "%s", pFileName);
@@ -414,6 +629,19 @@ void Setup(Frontend* pFrontend)
     {
         gPortFrontendSetup(pFrontend); // the network game's page (port/net/menu.cpp)
     }
+    // Insert before QUIT after the optional multiplayer entry.
+    MenuPage& start = pFrontend->mMenuPagesArray[MENUPAGE_START_MENU];
+    const s32 last = start.mNumberOfOptions - 1;
+    start.mOptionsArray[last + 1] = start.mOptionsArray[last];
+    start.mOptionsArray[last + 1].mYPos += 20;
+    start.mOptionStates[last + 1] = start.mOptionStates[last];
+    start.mOptionsArray[last].mMenuPageTarget = kCustomPage;
+    wcsncpy(start.mOptionsArray[last].mOptionNameStr, L"CUSTOM MAPS", 50);
+    ++start.mNumberOfOptions;
+    sCustomOpen = false;
+    sCustomError = false;
+    CustomPage(pFrontend); // ChangeMenuPage requires an unlocked option.
+    pFrontend->mMenuPagesArray[kCustomPage].mOptionsArray[0].mIsUnlocked = 1;
 }
 
 bool PagePointer(f32* pX, f32* pY, bool* pClicked)
@@ -437,6 +665,8 @@ bool Update(Frontend* pFrontend)
     {
         return true;
     }
+    if (pFrontend->mCurrentPageIdx == kCustomPage)
+        return CustomUpdate(pFrontend);
     if (pFrontend->mCurrentPageIdx != kMenuPage)
     {
         if (sShown)
@@ -494,6 +724,31 @@ bool Update(Frontend* pFrontend)
 
 void MenuScreen(Frontend* pFrontend)
 {
+    if (pFrontend->mCurrentPageIdx == kCustomPage)
+    {
+        if (!sCustomOpen)
+        {
+            sCustomMaps = CustomMaps::List();
+            sCustomPage = 0;
+            sCustomSelected = 0;
+            sCustomError = false;
+            sCustomOpen = true;
+            CustomPage(pFrontend);
+        }
+        pFrontend->mMenuScreen = RedBar_16;
+        return;
+    }
+    sCustomOpen = false;
+    if (pFrontend->mCurrentPageIdx == MENUPAGE_START_MENU)
+    {
+        const MenuPage& start = pFrontend->mMenuPagesArray[MENUPAGE_START_MENU];
+        if (start.mCurrentOptionIdx == start.mNumberOfOptions - 1)
+            pFrontend->mMenuScreen = Quit_2;
+        else if (start.mCurrentOptionIdx == start.mNumberOfOptions - 2)
+            pFrontend->mMenuScreen = Play_1;
+        if (CustomMaps::Active())
+            CustomMaps::SetActive(false);
+    }
     if (pFrontend->mCurrentPageIdx == kMenuPage)
     {
         if (!sShown)

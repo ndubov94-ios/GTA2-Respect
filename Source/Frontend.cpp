@@ -40,6 +40,7 @@
 #include "../port/src/saves.hpp"
 #include "../port/src/welcome.hpp"
 #include "../port/src/custom_stage.hpp"
+#include "../port/src/custom_maps.hpp"
 #endif
 
 #pragma comment(lib, "dxguid.lib")
@@ -439,6 +440,15 @@ void Frontend::ChangeMenuPage(u16 menu_page_idx)
     wchar_t player_name[50];
     wchar_t quit_name[64];
 
+#if defined(GTA2_PORT)
+    // Custom sessions have no campaign progression or saves yet.
+    if (CustomMaps::Active() && (menu_page_idx == MENUPAGE_AREA_COMPLETE || menu_page_idx == MENUPAGE_BONUS_AREA ||
+                                 menu_page_idx == MENUPAGE_DEAD || menu_page_idx == MENUPAGE_RESULTS_PLAYER_QUIT))
+    {
+        menu_page_idx = MENUPAGE_START_MENU;
+        CustomMaps::SetActive(false);
+    }
+#endif
     PlySlot* pStats = GetCurrPlayerStats();
     mCurrentPageIdx = menu_page_idx;
 

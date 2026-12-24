@@ -1180,11 +1180,15 @@ bool cSampleManager::LoadWavSdtData(const char_type* pRawOrSdtName)
     FILE* hSdtFile = fopen(sdtName, "rb");
     if (!hSdtFile)
     {
-        fclose(hRawFile);
+        return false;
     }
 
-    fread(mSdtEntries, sizeof(SdtEntry), 320u, hSdtFile);
+    const size_t entriesRead = fread(mSdtEntries, sizeof(SdtEntry), 320u, hSdtFile);
     fclose(hSdtFile);
+    if (entriesRead != 320u)
+    {
+        return false;
+    }
     mbLoaded = true;
     return true;
 }

@@ -2,6 +2,8 @@
 
 Native builds of the decompiled game with clang, 64-bit and 32-bit. Plan: `docs/port_plan.md`.
 
+For local map validation and custom stages, see [GMP inspection](docs/gmp.md).
+
 | Build | Platform layer | Toolchain file |
 |---|---|---|
 | Linux (x86_64) | SDL3, OpenGL ES 3.0 (or OpenGL 3.3 core), built-in renderer, sound and input ([docs/64bit.md](docs/64bit.md)) | `toolchain-linux64-clang.cmake` |

@@ -39,6 +39,7 @@
 #include "../port/src/options_menu.hpp"
 #include "../port/src/saves.hpp"
 #include "../port/src/welcome.hpp"
+#include "../port/src/custom_stage.hpp"
 #endif
 
 #pragma comment(lib, "dxguid.lib")
@@ -3014,6 +3015,12 @@ void Frontend::LoadMapFilenames(u8 mainBlockIdx, u8 bonusBlockIdx)
     char styName[256];
 
     LoadStringsFromStage(mainBlockIdx, bonusBlockIdx, debugStr, mapName, styName);
+#if defined(GTA2_PORT)
+    if (mainBlockIdx == 0 && bonusBlockIdx == 0)
+    {
+        CustomStage::Apply(debugStr, mapName, styName);
+    }
+#endif
     gGameSession.SetSaveFileName("");
     strcpy(fullPath, "data\\");
     strcat(fullPath, debugStr);

@@ -1,5 +1,6 @@
 #include "custom_maps.hpp"
 #include <algorithm>
+#include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -18,6 +19,7 @@ namespace CustomMaps
 namespace
 {
 bool sActive = false;
+std::string sActiveName;
 const char* const kRoot = "data/CustomMaps";
 
 struct Entry
@@ -78,6 +80,22 @@ bool SafeName(const std::string& name)
         if (c < 32 || c == '/' || c == '\\' || c == ':' || c == '*' || c == '?' || c == '"')
             return false;
     return true;
+}
+
+// Existing save directories must not redirect writes into campaign files.
+bool SaveDirectoryOk(const std::string& path)
+{
+    const std::string host = HostPath(path);
+#if defined(_WIN32)
+    const DWORD attributes = GetFileAttributesA(host.c_str());
+    return attributes == INVALID_FILE_ATTRIBUTES ||
+        ((attributes & FILE_ATTRIBUTE_DIRECTORY) && !(attributes & FILE_ATTRIBUTE_REPARSE_POINT));
+#else
+    struct stat info;
+    if (lstat(host.c_str(), &info) != 0)
+        return errno == ENOENT;
+    return S_ISDIR(info.st_mode);
+#endif
 }
 
 std::string Extension(const std::string& name)
@@ -365,6 +383,68 @@ bool MissionPath(const char* script, const char* mission, char* out, size_t size
     return written >= 0 && static_cast<size_t>(written) < size;
 }
 
+bool SaveName(const std::string& map, unsigned slot, char* out, size_t size)
+{
+    if (!SafeName(map) || slot >= 8 || map.size() >= 230)
+        return false;
+    if (!SaveDirectoryOk("player/custom") || !SaveDirectoryOk("player/custom/" + map))
+        return false;
+    const int written = snprintf(out, size, "player/custom/%s/plyslot%u.svg", map.c_str(), slot);
+    return written >= 0 && static_cast<size_t>(written) < size;
+}
+
+bool EnsureSaveDirectory(const std::string& map)
+{
+    char name[256];
+    if (!SaveName(map, 0, name, sizeof(name)))
+        return false;
+    const std::string root = HostPath("player/custom");
+#if defined(_WIN32)
+    _mkdir(root.c_str());
+#else
+    mkdir(root.c_str(), 0755);
+#endif
+    const std::string dir = HostPath("player/custom/" + map);
+#if defined(_WIN32)
+    _mkdir(dir.c_str());
+#else
+    mkdir(dir.c_str(), 0755);
+#endif
+    struct stat info;
+    return stat(dir.c_str(), &info) == 0 && (info.st_mode & S_IFMT) == S_IFDIR;
+}
+
+bool RemoveSave(const std::string& map, unsigned slot)
+{
+    char name[256];
+    if (!SaveName(map, slot, name, sizeof(name)))
+        return false;
+    return remove(HostPath(name).c_str()) == 0;
+}
+
+bool SaveExists(const std::string& map, unsigned slot)
+{
+    char name[256];
+    if (!SaveName(map, slot, name, sizeof(name)))
+        return false;
+    FILE* file = fopen(HostPath(name).c_str(), "rb");
+    if (!file)
+        return false;
+    fclose(file);
+    return true;
+}
+
 bool Active() { return sActive; }
-void SetActive(bool active) { sActive = active; }
+void SetActive(bool active)
+{
+    sActive = active;
+    if (!active)
+        sActiveName.clear();
+}
+void SetActiveMap(const std::string& name)
+{
+    sActiveName = name;
+    sActive = true;
+}
+const std::string& ActiveName() { return sActiveName; }
 } // namespace CustomMaps

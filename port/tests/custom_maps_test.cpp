@@ -105,6 +105,26 @@ int main()
     CHECK(CustomMaps::MissionPath("data/map/script.scr", "job.SCR", path, sizeof(path)));
     CHECK(std::string(path) == "data/map/script/job.SCR");
     CHECK(!CustomMaps::MissionPath("data/map/script.scr", "../job.SCR", path, sizeof(path)));
+    CHECK(CustomMaps::SaveName("Good map", 3, path, sizeof(path)));
+    CHECK(std::string(path) == "player/custom/Good map/plyslot3.svg");
+    CHECK(!CustomMaps::SaveName("../Good map", 3, path, sizeof(path)));
+    CHECK(!CustomMaps::SaveName("Good map", 8, path, sizeof(path)));
+    CHECK(!CustomMaps::SaveName("Good map", 3, path, 4));
+    fs::create_directories("player");
+    CHECK(CustomMaps::EnsureSaveDirectory("Good map"));
+    CHECK(!CustomMaps::SaveExists("Good map", 3));
+    std::ofstream("player/custom/Good map/plyslot3.svg").put('x');
+    std::ofstream("player/plyslot3.svg").put('y');
+    CHECK(CustomMaps::SaveExists("Good map", 3));
+    CHECK(!CustomMaps::SaveExists("Good map", 2));
+    CHECK(!CustomMaps::SaveExists("Other map", 3));
+    CHECK(CustomMaps::RemoveSave("Good map", 3));
+    CHECK(fs::exists("player/plyslot3.svg"));
+#if !defined(_WIN32)
+    fs::create_directory_symlink("..", "player/custom/Redirect");
+    CHECK(!CustomMaps::SaveName("Redirect", 3, path, sizeof(path)));
+    CHECK(!CustomMaps::EnsureSaveDirectory("Redirect"));
+#endif
     CustomMaps::Map traversal{"../Good map"};
     CHECK(!CustomMaps::Validate(traversal));
     fs::remove("data/CustomMaps/Good map/script.scr");

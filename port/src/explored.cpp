@@ -19,7 +19,7 @@ s32 Cell(f32 blocks)
 void Start(const char_type* pSaveName)
 {
     memset(sBits, 0, sizeof(sBits));
-    if (pSaveName && *pSaveName && PortSaves::IsValid(pSaveName))
+    if (pSaveName && *pSaveName && PortSaves::IsCurrentValid(pSaveName))
     {
         PortSaves::ReadExtra(pSaveName, sBits, sizeof(sBits));
     }

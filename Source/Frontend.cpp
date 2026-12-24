@@ -1219,7 +1219,11 @@ void Frontend::DrawMenu()
                     pMenuPage->mElementsArray[7].mIsItDisplayed = false;
                     pMenuPage->mElementsArray[8].mIsItDisplayed = false;
                     pMenuPage->mElementsArray[9].mIsItDisplayed = false;
-                    if (option_idx == 3) //  START PLAY IN AREA
+                    if (option_idx == 3
+#if defined(GTA2_PORT)
+                        && !PortOptionsMenu::CustomSelected()
+#endif
+                    ) // START PLAY IN AREA
                     {
                         chosen_option_idx = 3;
                         pMenuPage->mElementsArray[4].mGeometricShapeType = 1;
@@ -1371,6 +1375,12 @@ void Frontend::DrawMenu()
 
     for (option_idx = 0; option_idx < pMenuPage->mNumberOfElements; option_idx++)
     {
+#if defined(GTA2_PORT)
+        // The campaign's stage controls occupy elements 0 through 7.
+        // Keep the player selection controls at 8 and 9.
+        if (mCurrentPageIdx == MENUPAGE_PLAY && PortOptionsMenu::CustomSelected() && option_idx < 8)
+            continue;
+#endif
         MenuElement* pMenuElement = &pMenuPage->mElementsArray[option_idx];
 
         if (pMenuElement->mIsItDisplayed)

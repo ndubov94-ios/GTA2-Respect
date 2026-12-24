@@ -484,12 +484,15 @@ bool HandleKey(s32 action, Player* pPlayer)
         f32 room;
         PortMenu::OnTranscript(&top, &room);
         PortMenu::OfferTranscript(Transcript(top, room));
-        if (!PortSaves::Replaying() && !IsNetworkGame() && !gGameSession.IsBonusStage() && !CustomMaps::Active())
+        if (!PortSaves::Replaying() && !IsNetworkGame() && !gGameSession.IsBonusStage())
         {
-            PortSaves::Entry saves[PortSaves::kMaxSaves];
-            bool cities[PortSaves::kNumCities];
-            PortMenu::OfferSaves(saves, PortOptionsMenu::ListSaves(NULL, saves, cities), cities);
-            if (PortSettings::Autosave())
+            if (!CustomMaps::Active())
+            {
+                PortSaves::Entry saves[PortSaves::kMaxSaves];
+                bool cities[PortSaves::kNumCities];
+                PortMenu::OfferSaves(saves, PortOptionsMenu::ListSaves(NULL, saves, cities), cities);
+            }
+            if (PortSettings::Autosave() || CustomMaps::Active())
             {
                 PortMenu::OfferQuitChoices(PortAutosave::QuitSaveBlocked());
             }

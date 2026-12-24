@@ -36,12 +36,21 @@ namespace
 {
 const u16 kMenuPage = 12;
 const u16 kCustomPage = 15;
-const s32 kMapsPerPage = 7;
+const s32 kMapsPerPage = 6;
 std::vector<CustomMaps::Map> sCustomMaps;
 s32 sCustomPage;
 s32 sCustomSelected;
 bool sCustomOpen;
 bool sCustomError;
+std::string sChosenMap;
+bool sCustomUi;
+MenuItem sCampaignItems[5];
+MenuOption sCampaignStates[5];
+bool sCustomConfirm;
+int sCustomUiSlot = -1;
+bool sPlayWasOpen;
+const u8 kCustomReplaceDialog = 3;
+CustomMaps::Map sPendingMap;
 
 bool sShown;
 // The page and option the list of saves goes back to, and the save chosen in it.
@@ -283,6 +292,8 @@ void OriginalPageMouse(Frontend* pFrontend)
     MenuPage* pPage = &pFrontend->mMenuPagesArray[pFrontend->mCurrentPageIdx];
     for (s32 i = 0; i < pPage->mNumberOfElements && left; i++)
     {
+        if (pFrontend->mCurrentPageIdx == MENUPAGE_PLAY && CustomSelected() && i < 8)
+            continue;
         const MenuElement& element = pPage->mElementsArray[i];
         const u16 shape = element.mGeometricShapeType;
         if (element.mElementType == GEOMETRIC_SHAPE_3 && element.mIsItDisplayed && (shape == 1 || shape == 2) &&
@@ -379,6 +390,50 @@ void CustomOption(MenuPage& page, const wchar_t* name, s32 y)
     ++page.mNumberOfOptions;
 }
 
+void PlayCustomUi(Frontend* frontend)
+{
+    MenuPage& page = frontend->mMenuPagesArray[MENUPAGE_PLAY];
+    if (sChosenMap.empty())
+    {
+        if (sCustomUi)
+        {
+            for (s32 i = 1; i < 5; ++i)
+            {
+                page.mOptionsArray[i] = sCampaignItems[i];
+                page.mOptionStates[i] = sCampaignStates[i];
+            }
+            sCustomUi = false;
+            frontend->UpdateMenuForCurrPlayer();
+        }
+        wcsncpy(page.mOptionsArray[5].mOptionNameStr, L"CUSTOM MAPS", 50);
+        return;
+    }
+    if (!sCustomUi)
+    {
+        for (s32 i = 1; i < 5; ++i)
+        {
+            sCampaignItems[i] = page.mOptionsArray[i];
+            sCampaignStates[i] = page.mOptionStates[i];
+        }
+        sCustomUi = true;
+        sCustomUiSlot = -1;
+    }
+    CustomText(page.mOptionsArray[5].mOptionNameStr, sChosenMap.c_str());
+    if (sCustomUiSlot == gGameSession.GetPlySlotIdx())
+        return;
+    sCustomUiSlot = gGameSession.GetPlySlotIdx();
+    char name[256];
+    CustomMaps::Map map{sChosenMap};
+    const bool valid = CustomMaps::Validate(map) &&
+        CustomMaps::SaveName(sChosenMap, gGameSession.GetPlySlotIdx(), name, sizeof(name)) &&
+        PortSaves::IsCustomValid(name, map.mScript.c_str());
+    page.mOptionsArray[1].mIsUnlocked = valid;
+    page.mOptionStates[1].mIsOptionUnlocked = valid;
+    // Bonus stages belong to the campaign.
+    page.mOptionsArray[4].mIsUnlocked = 0;
+    page.mOptionStates[4].mIsOptionUnlocked = 0;
+}
+
 void CustomPage(Frontend* frontend)
 {
     MenuPage& page = frontend->mMenuPagesArray[kCustomPage];
@@ -409,6 +464,11 @@ void CustomPage(Frontend* frontend)
     const s32 first = sCustomPage * kMapsPerPage;
     const s32 count = static_cast<s32>(sCustomMaps.size());
     s32 y = 175;
+    if (!sChosenMap.empty())
+    {
+        CustomOption(page, L"RETURN TO CAMPAIGN", y);
+        y += 44;
+    }
     for (s32 i = first; i < count && i < first + kMapsPerPage; ++i)
     {
         wchar_t name[50];
@@ -420,7 +480,7 @@ void CustomPage(Frontend* frontend)
     {
         MenuElement& empty = page.mElementsArray[1];
         empty = title;
-        empty.mYpos = 175;
+        empty.mYpos = y;
         empty.mFontType = 0xFFFF;
         wcsncpy(empty.mElementNameStr, L"NO CUSTOM MAPS FOUND", 50);
         page.mNumberOfElements = 2;
@@ -439,7 +499,7 @@ void CustomPage(Frontend* frontend)
     CustomOption(page, L"BACK", y);
 }
 
-void CustomBoot(Frontend* frontend, const CustomMaps::Map& map)
+void CustomBoot(Frontend* frontend, const CustomMaps::Map& map, bool load = false)
 {
     char paths[3][256];
     const std::string* names[] = {&map.mMap, &map.mStyle, &map.mScript};
@@ -453,13 +513,16 @@ void CustomBoot(Frontend* frontend, const CustomMaps::Map& map)
     gGameSession.SetMapName(paths[0]);
     gGameSession.SetStyleName(paths[1]);
     gGameSession.SetScriptName(paths[2]);
-    gGameSession.SetSaveFileName("");
+    char save[256] = {};
+    if (load && !CustomMaps::SaveName(map.mName, gGameSession.GetPlySlotIdx(), save, sizeof(save)))
+        return;
+    gGameSession.SetSaveFileName(save);
     gGameSession.SetMainStageIdx(0);
     gGameSession.SetStage(0);
     gGameSession.SetBonusStage(0);
     gGameSession.SetLevelFinishBonusType(0);
     gGameSession.SetStartedFromPlayBonusMenu(false);
-    CustomMaps::SetActive(true);
+    CustomMaps::SetActiveMap(map.mName);
     frontend->mMenuScreen = RedBar_16;
     frontend->mState = FrontendState::Booting_Map_2;
 }
@@ -478,7 +541,7 @@ bool CustomUpdate(Frontend* frontend)
             CustomPage(frontend);
         }
         else
-            frontend->ChangeMenuPage(MENUPAGE_START_MENU);
+            frontend->ChangeMenuPage(MENUPAGE_PLAY);
         snd1.mObjectType = PortMenu::kWentBack;
     }
     else if (frontend->mUpPressed || frontend->mDownPressed)
@@ -493,7 +556,12 @@ bool CustomUpdate(Frontend* frontend)
         if (sCustomError)
         {
             if (option == 0 && CustomMaps::Validate(sCustomMaps[sCustomSelected]))
-                CustomBoot(frontend, sCustomMaps[sCustomSelected]);
+            {
+                sChosenMap = sCustomMaps[sCustomSelected].mName;
+                sCustomUiSlot = -1;
+                frontend->ChangeMenuPage(MENUPAGE_PLAY);
+                PlayCustomUi(frontend);
+            }
             else
             {
                 if (option != 0) sCustomError = false;
@@ -505,11 +573,23 @@ bool CustomUpdate(Frontend* frontend)
             const s32 first = sCustomPage * kMapsPerPage;
             const s32 remaining = static_cast<s32>(sCustomMaps.size()) - first;
             const s32 rows = remaining < kMapsPerPage ? remaining : kMapsPerPage;
-            if (option < rows)
+            const s32 firstMapOption = sChosenMap.empty() ? 0 : 1;
+            if (firstMapOption && option == 0)
             {
-                sCustomSelected = first + option;
+                sChosenMap.clear();
+                frontend->ChangeMenuPage(MENUPAGE_PLAY);
+                PlayCustomUi(frontend);
+            }
+            else if (option < firstMapOption + rows)
+            {
+                sCustomSelected = first + option - firstMapOption;
                 if (CustomMaps::Validate(sCustomMaps[sCustomSelected]))
-                    CustomBoot(frontend, sCustomMaps[sCustomSelected]);
+                {
+                    sChosenMap = sCustomMaps[sCustomSelected].mName;
+                    sCustomUiSlot = -1;
+                    frontend->ChangeMenuPage(MENUPAGE_PLAY);
+                    PlayCustomUi(frontend);
+                }
                 else
                 {
                     fprintf(stderr, "Custom map %s: %s\n", sCustomMaps[sCustomSelected].mName.c_str(),
@@ -520,19 +600,22 @@ bool CustomUpdate(Frontend* frontend)
             }
             else
             {
-                s32 action = option - rows;
-                if (sCustomPage > 0 && action-- == 0)
+                s32 action = option - firstMapOption - rows;
+                if (sCustomPage > 0 && action == 0)
                 {
                     --sCustomPage;
                     CustomPage(frontend);
                 }
-                else if (first + kMapsPerPage < static_cast<s32>(sCustomMaps.size()) && action-- == 0)
+                else if (first + kMapsPerPage < static_cast<s32>(sCustomMaps.size()) &&
+                         action == (sCustomPage > 0 ? 1 : 0))
                 {
                     ++sCustomPage;
                     CustomPage(frontend);
                 }
                 else
-                    frontend->ChangeMenuPage(MENUPAGE_START_MENU);
+                {
+                    frontend->ChangeMenuPage(MENUPAGE_PLAY);
+                }
             }
         }
         snd1.mObjectType = PortMenu::kEntered;
@@ -629,15 +712,17 @@ void Setup(Frontend* pFrontend)
     {
         gPortFrontendSetup(pFrontend); // the network game's page (port/net/menu.cpp)
     }
-    // Insert before QUIT after the optional multiplayer entry.
-    MenuPage& start = pFrontend->mMenuPagesArray[MENUPAGE_START_MENU];
-    const s32 last = start.mNumberOfOptions - 1;
-    start.mOptionsArray[last + 1] = start.mOptionsArray[last];
-    start.mOptionsArray[last + 1].mYPos += 20;
-    start.mOptionStates[last + 1] = start.mOptionStates[last];
-    start.mOptionsArray[last].mMenuPageTarget = kCustomPage;
-    wcsncpy(start.mOptionsArray[last].mOptionNameStr, L"CUSTOM MAPS", 50);
-    ++start.mNumberOfOptions;
+    MenuPage& play = pFrontend->mMenuPagesArray[MENUPAGE_PLAY];
+    play.mOptionsArray[5] = play.mOptionsArray[3];
+    play.mOptionsArray[5].mMenuPageTarget = kCustomPage;
+    play.mOptionsArray[5].mYPos = 380;
+    play.mOptionStates[5] = play.mOptionStates[3];
+    play.mOptionStates[5].mUnused2 = 388;
+    wcsncpy(play.mOptionsArray[5].mOptionNameStr, L"CUSTOM MAPS", 50);
+    play.mNumberOfOptions = 6;
+    sChosenMap.clear();
+    sCustomUi = false;
+    sCustomConfirm = false;
     sCustomOpen = false;
     sCustomError = false;
     CustomPage(pFrontend); // ChangeMenuPage requires an unlocked option.
@@ -659,6 +744,11 @@ bool PagePointer(f32* pX, f32* pY, bool* pClicked)
 #endif
 }
 
+bool CustomSelected()
+{
+    return !sChosenMap.empty();
+}
+
 bool Update(Frontend* pFrontend)
 {
     if (PortWelcome::Update(pFrontend))
@@ -667,6 +757,41 @@ bool Update(Frontend* pFrontend)
     }
     if (pFrontend->mCurrentPageIdx == kCustomPage)
         return CustomUpdate(pFrontend);
+    if (pFrontend->mCurrentPageIdx == MENUPAGE_PLAY)
+    {
+        PlayCustomUi(pFrontend);
+        const s32 option = pFrontend->mMenuPagesArray[MENUPAGE_PLAY].mCurrentOptionIdx;
+        if (!sChosenMap.empty() && option == 3)
+        {
+            pFrontend->mLeftPressed = false;
+            pFrontend->mRightPressed = false;
+        }
+        if (!sChosenMap.empty() && pFrontend->mReturnPressed && (option == 1 || option == 3))
+        {
+            CustomMaps::Map map{sChosenMap};
+            char save[256];
+            if (!CustomMaps::Validate(map) ||
+                !CustomMaps::SaveName(sChosenMap, gGameSession.GetPlySlotIdx(), save, sizeof(save)) ||
+                (option == 1 && !PortSaves::IsCustomValid(save, map.mScript.c_str())))
+            {
+                sCustomUiSlot = -1;
+                snd1.mObjectType = PortMenu::kWentBack;
+                return true;
+            }
+            if (option == 3 && CustomMaps::SaveExists(sChosenMap, gGameSession.GetPlySlotIdx()))
+            {
+                sPendingMap = map;
+                sCustomConfirm = true;
+                pFrontend->mDialogType = kCustomReplaceDialog;
+                pFrontend->mDialogCursorYpos = kCancelY;
+                pFrontend->mState = FrontendState::Delete_Player_Dialog_4;
+            }
+            else
+                CustomBoot(pFrontend, map, option == 1);
+            snd1.mObjectType = PortMenu::kEntered;
+            return true;
+        }
+    }
     if (pFrontend->mCurrentPageIdx != kMenuPage)
     {
         if (sShown)
@@ -724,6 +849,13 @@ bool Update(Frontend* pFrontend)
 
 void MenuScreen(Frontend* pFrontend)
 {
+    if (pFrontend->mCurrentPageIdx == MENUPAGE_PLAY)
+    {
+        if (!sPlayWasOpen)
+            sCustomUiSlot = -1;
+        PlayCustomUi(pFrontend);
+    }
+    sPlayWasOpen = pFrontend->mCurrentPageIdx == MENUPAGE_PLAY;
     if (pFrontend->mCurrentPageIdx == kCustomPage)
     {
         if (!sCustomOpen)
@@ -771,8 +903,11 @@ s32 DialogQuestion(Frontend* pFrontend, wchar_t* pLines)
     static const wchar_t* const kCities[PortSaves::kNumCities] = {L"DOWNTOWN", L"RESIDENTIAL", L"INDUSTRIAL"};
     const u8 city = static_cast<u8>(gGameSession.GetMainStageIdx());
     wchar_t text[160];
-    PortSettings::Format(text, GTA2_COUNTOF(text), PortSettings::Translate(L"YOUR %ls AUTOSAVE WILL BE REPLACED"),
-                         PortSettings::Translate(kCities[city < PortSaves::kNumCities ? city : 0]));
+    if (pFrontend->mDialogType == kCustomReplaceDialog)
+        wcsncpy(text, L"THE EXISTING SAVE FOR THIS MAP WILL BE DELETED", GTA2_COUNTOF(text));
+    else
+        PortSettings::Format(text, GTA2_COUNTOF(text), PortSettings::Translate(L"YOUR %ls AUTOSAVE WILL BE REPLACED"),
+                             PortSettings::Translate(kCities[city < PortSaves::kNumCities ? city : 0]));
     const s32 count = TextTable::InsertLineBreaksAndGetNumLines(pLines, text, kQuestionWidth, pFrontend->mNormalFont);
     return kQuestionTop + count * GetLineSpacingFromFontType(pFrontend->mNormalFont) + 10;
 }
@@ -794,7 +929,7 @@ void AfterPageInput(Frontend* pFrontend)
 
 bool UpdateDialog(Frontend* pFrontend)
 {
-    if (pFrontend->mDialogType != kReplaceDialog)
+    if (pFrontend->mDialogType != kReplaceDialog && pFrontend->mDialogType != kCustomReplaceDialog)
     {
         return false;
     }
@@ -829,14 +964,34 @@ bool UpdateDialog(Frontend* pFrontend)
 #endif
     if (pFrontend->mReturnPressed && cursor == kContinueY)
     {
-        pFrontend->mMenuScreen = sBootScreen;
-        pFrontend->mState = FrontendState::Booting_Map_2;
+        if (pFrontend->mDialogType == kCustomReplaceDialog)
+        {
+            if (sCustomConfirm && CustomMaps::Validate(sPendingMap) &&
+                CustomMaps::RemoveSave(sPendingMap.mName, gGameSession.GetPlySlotIdx()))
+                CustomBoot(pFrontend, sPendingMap);
+            else
+            {
+                fprintf(stderr, "Cannot replace custom save.\n");
+                pFrontend->mState = FrontendState::Menu_Navigation_1;
+            }
+            sCustomConfirm = false;
+        }
+        else
+        {
+            pFrontend->mMenuScreen = sBootScreen;
+            pFrontend->mState = FrontendState::Booting_Map_2;
+        }
         snd1.mObjectType = PortMenu::kEntered;
     }
     else if (pFrontend->mEscapePressed || pFrontend->mReturnPressed)
     {
-        gGameSession = sSessionBefore;
-        pFrontend->mMenuScreen = sScreenBefore;
+        if (pFrontend->mDialogType == kCustomReplaceDialog)
+            sCustomConfirm = false;
+        else
+        {
+            gGameSession = sSessionBefore;
+            pFrontend->mMenuScreen = sScreenBefore;
+        }
         pFrontend->mState = FrontendState::Menu_Navigation_1;
         snd1.mObjectType = PortMenu::kWentBack;
     }
@@ -850,12 +1005,12 @@ bool UpdateDialog(Frontend* pFrontend)
 
 bool DrawDialog(Frontend* pFrontend)
 {
-    if (pFrontend->mDialogType != kReplaceDialog)
+    if (pFrontend->mDialogType != kReplaceDialog && pFrontend->mDialogType != kCustomReplaceDialog)
     {
         return false;
     }
     // In the title bar as the original dialog's DELETE PLAYER, then the question and its choices.
-    DrawStringDefaultPalette(PortSettings::Translate(L"AUTOSAVE"), Fix16(275), Fix16(gText_0x14->LangIsJapanese() ? 16 : 12),
+    DrawStringDefaultPalette(PortSettings::Translate(pFrontend->mDialogType == kCustomReplaceDialog ? L"NEW GAME" : L"AUTOSAVE"), Fix16(275), Fix16(gText_0x14->LangIsJapanese() ? 16 : 12),
                              pFrontend->mHeadingFont, Fix16(1));
     wchar_t lines[320];
     const s32 continueTop = DialogQuestion(pFrontend, lines);

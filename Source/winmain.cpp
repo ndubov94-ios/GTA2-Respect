@@ -75,6 +75,7 @@
 #include "../port/src/net_hooks.hpp" // the network game's hooks (port/docs/netcode.md)
 #include "../port/src/options_menu.hpp"
 #include "../port/src/retry.hpp"
+#include "../port/src/custom_maps.hpp"
 #include "../port/src/settings.hpp"
 #endif
 
@@ -2625,7 +2626,7 @@ s32 __stdcall GameWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lp
 #if defined(GTA2_PORT)
                                         // Port: RETRY ends the game as QUIT GAME does; the game it leaves
                                         // for the checkpoint is not scored.
-                                        if (!PortRetry::Retrying())
+                                        if (!PortRetry::Retrying() && !CustomMaps::Active())
 #endif
                                         {
                                             gGameSession.StoreCrimeStats(gGame_0x40->mLocalPlayer);
@@ -2639,18 +2640,28 @@ s32 __stdcall GameWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lp
                                         break;
 
                                     case GameExitType::GameOverRIP_3:
-                                        gGameSession.StoreCrimeStats(gGame_0x40->mLocalPlayer);
-                                        gPlyDat->UpdateStageScore(gGame_0x40->mLocalPlayer);
-                                        gPlyDat->UpdateHiScores();
+#if defined(GTA2_PORT)
+                                        if (!CustomMaps::Active())
+#endif
+                                        {
+                                            gGameSession.StoreCrimeStats(gGame_0x40->mLocalPlayer);
+                                            gPlyDat->UpdateStageScore(gGame_0x40->mLocalPlayer);
+                                            gPlyDat->UpdateHiScores();
+                                        }
                                         state = gGameSession.IsBonusStage() != 0 ? MENUPAGE_BONUS_AREA : MENUPAGE_DEAD;
                                         CleanUpInputAndOthers();
                                         bDoFrontEnd = true;
                                         break;
 
                                     case GameExitType::AreaCompleted_4:
-                                        gGameSession.StoreCrimeStats(gGame_0x40->mLocalPlayer);
-                                        gPlyDat->UpdateStageScore(gGame_0x40->mLocalPlayer);
-                                        gPlyDat->UpdateHiScores();
+#if defined(GTA2_PORT)
+                                        if (!CustomMaps::Active())
+#endif
+                                        {
+                                            gGameSession.StoreCrimeStats(gGame_0x40->mLocalPlayer);
+                                            gPlyDat->UpdateStageScore(gGame_0x40->mLocalPlayer);
+                                            gPlyDat->UpdateHiScores();
+                                        }
                                         state = gGameSession.IsBonusStage() != 0 ? MENUPAGE_BONUS_AREA : MENUPAGE_AREA_COMPLETE;
                                         CleanUpInputAndOthers();
                                         bDoFrontEnd = true;

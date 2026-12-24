@@ -73,6 +73,7 @@
 #if defined(GTA2_PORT)
 // Port: save checks (PortSaves::IsValid).
 #include "../port/src/saves.hpp"
+#include "../port/src/custom_maps.hpp"
 // Port: VIBRATION for explosions (ShakeCamerasAtPos).
 #include "../port/src/rumble.hpp"
 // Port: HEAT HAZE over fires (Draw).
@@ -204,7 +205,9 @@ void Game::LoadGameFiles()
 
 #if defined(GTA2_PORT)
     // Port: a save that fails PortSaves::IsValid (cut short, or not of this script) is skipped as missing.
-    if (strlen(gGameSession.GetSaveName()) != 0 && PortSaves::IsValid(gGameSession.GetSaveName()))
+    if (strlen(gGameSession.GetSaveName()) != 0 &&
+        (CustomMaps::Active() ? PortSaves::IsCustomValid(gGameSession.GetSaveName(), gGameSession.GetScriptName()) :
+                               PortSaves::IsValid(gGameSession.GetSaveName())))
 #else
     if (strlen(gGameSession.GetSaveName()) != 0)
 #endif

@@ -1,8 +1,12 @@
 # Custom maps
 
-Open **Custom Maps** from the start menu. The game lists the folders in
+Open **Play**, then **Custom Maps**. The game lists the folders in
 `data/CustomMaps/` and creates that directory on first use if it is missing.
-Select a folder and press Enter to validate and start it. Use the page controls
+Select a folder and press Enter to validate and select it. The Play page shows
+the selected map's name in place of Custom Maps. Use Start to begin a new game
+or Load to resume the current profile's save. Load is unavailable without a
+valid save. Select the map name again and choose **Return to campaign** to
+restore the campaign options. Use the page controls
 to browse longer lists. Exit on the error screen returns to the list, and Retry
 checks the files again.
 
@@ -28,6 +32,10 @@ header, the SCR string table and referenced mission files. These checks cannot e
 compatibility. Paths must fit within the game's 255-byte limit. Symbolic links
 and Windows reparse points are ignored when listing map resources.
 
-Custom sessions currently do not save or advance the campaign. Per-map saves
-are planned separately. Campaign saves remain available when playing campaign
-maps.
+Custom sessions do not advance the campaign. Use **Quit Game**, then
+**Save and Quit** to save outside a job or frenzy at a safe location.
+Each profile has one save per map at
+`player/custom/<map-name>/plyslotN.svg`. The folder name is the map's
+identity. Starting again asks for confirmation before deleting that profile's
+save for the map. Campaign saves remain in their original locations.
+Changing map resources or scripts can make a save incompatible.

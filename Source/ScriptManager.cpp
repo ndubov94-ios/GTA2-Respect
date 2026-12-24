@@ -337,12 +337,24 @@ void ScriptManager::RestoreAnsweredPhones()
 MATCH_FUNC(0x511d40)
 void ScriptManager::SaveMapInfo()
 {
-    strcpy(gGameSave.mMapName, gGameSession.GetMapName());
-    strcpy(gGameSave.mStyleName, gGameSession.GetStyleName());
-    strcpy(gGameSave.mScriptName, gGameSession.GetScriptName());
-    gGameSave.mMapName[24] = '\n';
-    gGameSave.mStyleName[24] = '\n';
-    gGameSave.mScriptName[24] = '\n';
+#if defined(GTA2_PORT)
+    if (PortSaves::SavingCustom())
+    {
+        // Custom resource paths can exceed the fixed campaign header fields.
+        strcpy(gGameSave.mMapName, "custom");
+        strcpy(gGameSave.mStyleName, "custom");
+        strcpy(gGameSave.mScriptName, "custom");
+    }
+    else
+#endif
+    {
+        strcpy(gGameSave.mMapName, gGameSession.GetMapName());
+        strcpy(gGameSave.mStyleName, gGameSession.GetStyleName());
+        strcpy(gGameSave.mScriptName, gGameSession.GetScriptName());
+        gGameSave.mMapName[24] = '\n';
+        gGameSave.mStyleName[24] = '\n';
+        gGameSave.mScriptName[24] = '\n';
+    }
     gGameSave.mMainStage = gGameSession.GetMainStageIdx();
     gGameSave.mLhv = gGameSession.GetStage();
     gGameSave.mBonusStage = gGameSession.IsBonusStage();
@@ -360,7 +372,7 @@ void ScriptManager::SaveGame(const char_type* pFileName)
 #if defined(GTA2_PORT)
     // Port: no save while the attract demo or a replay plays; the name kept for PortSaves::Write, as pFileName can
     // be the shared gTmpBuffer.
-    if (PortSaves::Replaying() || CustomMaps::Active())
+    if (PortSaves::Replaying() || (CustomMaps::Active() && !PortSaves::SavingCustom()))
     {
         return;
     }

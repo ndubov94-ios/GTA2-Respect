@@ -59,6 +59,11 @@ bool Replaying();
 // The file is a whole save (sizes, header, map changes) whose saved counters are those of its level's script. What
 // follows is the port's part, which ReadExtra alone checks: a damaged one never costs the save.
 bool IsValid(const char_type* pFileName, Header* pHeader = NULL);
+// A custom snapshot uses the selected map's script instead of a campaign name.
+bool IsCustomValid(const char_type* pFileName, const char_type* pScriptName);
+bool IsCurrentValid(const char_type* pFileName);
+bool SavingCustom();
+bool SaveCustom(const char_type* pFileName);
 
 // The port's own part of a save, after the game's (written by Write, which the original's loader stops before): at most
 // size bytes of it into pOut, the bytes read; 0 if the save has none or it is damaged. It holds PortExplored's cells

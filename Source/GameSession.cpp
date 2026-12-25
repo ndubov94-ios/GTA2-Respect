@@ -4,6 +4,67 @@
 #include "Globals.hpp"
 #include "Player.hpp"
 #include "registry.hpp"
+#if defined(GTA2_PORT)
+#include "crt_stubs.hpp"
+#include "debug.hpp"
+#include "../port/src/custom_stage.hpp"
+#endif
+
+#if defined(GTA2_PORT)
+// The launcher checks the GMP structure. Check names and resource headers again here
+// before changing the first campaign stage's filenames.
+bool CustomStage::Apply(char* map, char* style, char* script)
+{
+    const char* value = getenv("GTA2_CUSTOM_STAGE");
+    if (!value)
+    {
+        return false;
+    }
+    char names[3][68];
+    if (!CustomStage::Parse(value, names))
+    {
+        fprintf(stderr, "Invalid GTA2_CUSTOM_STAGE names; using the original stage.\n");
+        return false;
+    }
+    for (int i = 0; i < 3; ++i)
+    {
+        char path[80];
+        snprintf(path, sizeof(path), "data\\%s", names[i]);
+        FILE* file = crt::fopen(path, "rb");
+        if (!file)
+        {
+            fprintf(stderr, "Cannot open custom stage resource %s; using the original stage.\n", path);
+            return false;
+        }
+        bool valid;
+        if (i < 2)
+        {
+            unsigned char header[6];
+            valid = crt::fread(header, 1, sizeof(header), file) == sizeof(header) &&
+                memcmp(header, i == 0 ? "GBMP" : "GBST", 4) == 0 &&
+                (header[4] | header[5] << 8) == (i == 0 ? 500 : 700);
+        }
+        else
+        {
+            valid = crt::fseek(file, 0, SEEK_END) == 0;
+            const long size = valid ? crt::ftell(file) : -1;
+            valid = size >= 77538 && size <= 82656;
+        }
+        crt::fclose(file);
+        if (!valid)
+        {
+            fprintf(stderr, "Invalid custom stage resource %s; using the original stage.\n", path);
+            return false;
+        }
+    }
+    strcpy(map, names[0]);
+    strcpy(style, names[1]);
+    strcpy(script, names[2]);
+    fprintf(stderr, "Custom stage: %s, %s, %s\n", map, style, script);
+    return true;
+}
+#endif
+
 
 DEFINE_GLOBAL(GameSession, gGameSession, 0x67E8E0);
 EXTERN_GLOBAL_ARRAY(wchar_t, gEmptyWStr, 2);
@@ -69,6 +130,22 @@ void GameSession::LoadDebugSettings()
         strcpy(path, "data\\q.scr");
     }
     gGameSession.SetScriptName(path);
+
+#if defined(GTA2_PORT)
+    if (bSkip_frontend)
+    {
+        char map[68], style[68], script[68];
+        if (CustomStage::Apply(map, style, script))
+        {
+            snprintf(path, sizeof(path), "data\\%s", map);
+            gGameSession.SetMapName(path);
+            snprintf(path, sizeof(path), "data\\%s", style);
+            gGameSession.SetStyleName(path);
+            snprintf(path, sizeof(path), "data\\%s", script);
+            gGameSession.SetScriptName(path);
+        }
+    }
+#endif
 
     strcpy(reg_value, "");
     strcpy(path, "player\\");

@@ -39,6 +39,8 @@
 #include "../port/src/options_menu.hpp"
 #include "../port/src/saves.hpp"
 #include "../port/src/welcome.hpp"
+#include "../port/src/custom_stage.hpp"
+#include "../port/src/custom_maps.hpp"
 #endif
 
 #pragma comment(lib, "dxguid.lib")
@@ -438,6 +440,15 @@ void Frontend::ChangeMenuPage(u16 menu_page_idx)
     wchar_t player_name[50];
     wchar_t quit_name[64];
 
+#if defined(GTA2_PORT)
+    // Custom sessions have no campaign progression or saves yet.
+    if (CustomMaps::Active() && (menu_page_idx == MENUPAGE_AREA_COMPLETE || menu_page_idx == MENUPAGE_BONUS_AREA ||
+                                 menu_page_idx == MENUPAGE_DEAD || menu_page_idx == MENUPAGE_RESULTS_PLAYER_QUIT))
+    {
+        menu_page_idx = MENUPAGE_START_MENU;
+        CustomMaps::SetActive(false);
+    }
+#endif
     PlySlot* pStats = GetCurrPlayerStats();
     mCurrentPageIdx = menu_page_idx;
 
@@ -1208,7 +1219,11 @@ void Frontend::DrawMenu()
                     pMenuPage->mElementsArray[7].mIsItDisplayed = false;
                     pMenuPage->mElementsArray[8].mIsItDisplayed = false;
                     pMenuPage->mElementsArray[9].mIsItDisplayed = false;
-                    if (option_idx == 3) //  START PLAY IN AREA
+                    if (option_idx == 3
+#if defined(GTA2_PORT)
+                        && !PortOptionsMenu::CustomSelected()
+#endif
+                    ) // START PLAY IN AREA
                     {
                         chosen_option_idx = 3;
                         pMenuPage->mElementsArray[4].mGeometricShapeType = 1;
@@ -1360,6 +1375,12 @@ void Frontend::DrawMenu()
 
     for (option_idx = 0; option_idx < pMenuPage->mNumberOfElements; option_idx++)
     {
+#if defined(GTA2_PORT)
+        // The campaign's stage controls occupy elements 0 through 7.
+        // Keep the player selection controls at 8 and 9.
+        if (mCurrentPageIdx == MENUPAGE_PLAY && PortOptionsMenu::CustomSelected() && option_idx < 8)
+            continue;
+#endif
         MenuElement* pMenuElement = &pMenuPage->mElementsArray[option_idx];
 
         if (pMenuElement->mIsItDisplayed)
@@ -3014,6 +3035,12 @@ void Frontend::LoadMapFilenames(u8 mainBlockIdx, u8 bonusBlockIdx)
     char styName[256];
 
     LoadStringsFromStage(mainBlockIdx, bonusBlockIdx, debugStr, mapName, styName);
+#if defined(GTA2_PORT)
+    if (mainBlockIdx == 0 && bonusBlockIdx == 0)
+    {
+        CustomStage::Apply(debugStr, mapName, styName);
+    }
+#endif
     gGameSession.SetSaveFileName("");
     strcpy(fullPath, "data\\");
     strcat(fullPath, debugStr);

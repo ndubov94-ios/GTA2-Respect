@@ -1,4 +1,5 @@
 #include "saves.hpp"
+#include "custom_maps.hpp"
 #include "Car.hpp"
 #include "Char_Pool.hpp"
 #include "Game.hpp"
@@ -204,6 +205,7 @@ enum Writing
     kWritingChurchSave,
     kWritingAutosave,
     kWritingCheckpoint,
+    kWritingCustom,
 };
 Writing sWriting;
 Checkpoint sWritingCheckpoint;
@@ -472,7 +474,7 @@ bool Replaying()
     return gInputRecorder.IsPlayingBack();
 }
 
-bool IsValid(const char_type* pFileName, Header* pHeader)
+bool ValidateSave(const char_type* pFileName, Header* pHeader, const char_type* pCustomScript)
 {
     FILE* pFile = fopen(pFileName, "rb");
     if (!pFile)
@@ -503,7 +505,9 @@ bool IsValid(const char_type* pFileName, Header* pHeader)
     }
 
     Script script;
-    if (!ReadScript(save.mScriptName, &script))
+    const bool custom = strcmp(save.mMapName, "custom") == 0 && strcmp(save.mStyleName, "custom") == 0 &&
+        strcmp(save.mScriptName, "custom") == 0;
+    if (custom != (pCustomScript != NULL) || !ReadScript(custom ? pCustomScript : save.mScriptName, &script))
     {
         Reject(pFileName, "its script cannot be read");
         return false;
@@ -533,6 +537,37 @@ bool IsValid(const char_type* pFileName, Header* pHeader)
         pHeader->mJob.mLaunch = job ? save.mPlayerAndWorldStats.mPad8E : 0;
     }
     return true;
+}
+
+bool IsValid(const char_type* pFileName, Header* pHeader)
+{
+    return ValidateSave(pFileName, pHeader, NULL);
+}
+
+bool IsCustomValid(const char_type* pFileName, const char_type* pScriptName)
+{
+    return pScriptName && ValidateSave(pFileName, NULL, pScriptName);
+}
+
+bool IsCurrentValid(const char_type* pFileName)
+{
+    return CustomMaps::Active() ? IsCustomValid(pFileName, gGameSession.GetScriptName()) : IsValid(pFileName);
+}
+
+bool SavingCustom()
+{
+    return sWriting == kWritingCustom;
+}
+
+bool SaveCustom(const char_type* pFileName)
+{
+    if (!CustomMaps::Active() || Replaying())
+        return false;
+    sWriting = kWritingCustom;
+    sWritten = false;
+    gScriptManager->SaveGame(pFileName);
+    sWriting = kWritingChurchSave;
+    return sWritten;
 }
 
 u32 ReadExtra(const char_type* pFileName, void* pOut, u32 size)
@@ -660,6 +695,8 @@ void GetSpot(Spot* pSpot)
 
 bool Autosave(const Spot* pSpot)
 {
+    if (CustomMaps::Active())
+        return false;
     char_type name[260];
     FileName(gGameSession.GetPlySlotIdx(), "auto", gGameSession.GetMainStageIdx(), name, sizeof(name));
     sWriting = kWritingAutosave;
@@ -677,6 +714,8 @@ bool Autosave(const Spot* pSpot)
 
 void WriteCheckpoint(Checkpoint kind, const Spot& spot)
 {
+    if (CustomMaps::Active())
+        return;
     char_type name[260];
     CheckpointName(gGameSession.GetPlySlotIdx(), name, sizeof(name));
     sWriting = kWritingCheckpoint;

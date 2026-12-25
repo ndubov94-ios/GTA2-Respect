@@ -3,6 +3,9 @@
 
 // Force inline off
 //#define INLINE_MODE inline
+#if defined(GTA2_PORT)
+#include "../port/src/custom_maps.hpp"
+#endif
 #include "bonus_event_type.hpp"
 #include "car_thread_trigger.hpp"
 #include "bonus_result.hpp"
@@ -5068,6 +5071,13 @@ void ScriptThread::Handle_LAUNCH_MISSION()
 MATCH_FUNC(0x50d340)
 void ScriptThread::Handle_SAVE_GAME()
 {
+#if defined(GTA2_PORT)
+    if (CustomMaps::Active())
+    {
+        Next(gBasePtr);
+        return;
+    }
+#endif
     char_type* pSaveFileName = gGameSession.GetSaveName();
     gScriptManager->SaveGame(pSaveFileName);
     Next(gBasePtr);
@@ -5093,6 +5103,13 @@ void ScriptThread::Handle_DO_SAVE_GAME()
             {
                 Player* pPlayer = gGame_0x40->mLocalPlayer;
 
+#if defined(GTA2_PORT)
+                if (CustomMaps::Active())
+                {
+                    sprintf(gTmpBuffer, "svmiss");
+                }
+                else
+#endif
                 if (pPlayer->GetScore() >= 50000)
                 {
                     // Hallelluya! Another soul saved!

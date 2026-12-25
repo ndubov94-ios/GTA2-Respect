@@ -23,6 +23,7 @@
 #if defined(GTA2_PORT)
 // Port: the saves, written whole and checked, and none while a replay plays.
 #include "../port/src/saves.hpp"
+#include "../port/src/custom_maps.hpp"
 #include "../port/src/cd_scripts.hpp"
 #include "../port/src/script_versions.hpp"
 #include "../port/src/retry.hpp"
@@ -336,12 +337,24 @@ void ScriptManager::RestoreAnsweredPhones()
 MATCH_FUNC(0x511d40)
 void ScriptManager::SaveMapInfo()
 {
-    strcpy(gGameSave.mMapName, gGameSession.GetMapName());
-    strcpy(gGameSave.mStyleName, gGameSession.GetStyleName());
-    strcpy(gGameSave.mScriptName, gGameSession.GetScriptName());
-    gGameSave.mMapName[24] = '\n';
-    gGameSave.mStyleName[24] = '\n';
-    gGameSave.mScriptName[24] = '\n';
+#if defined(GTA2_PORT)
+    if (PortSaves::SavingCustom())
+    {
+        // Custom resource paths can exceed the fixed campaign header fields.
+        strcpy(gGameSave.mMapName, "custom");
+        strcpy(gGameSave.mStyleName, "custom");
+        strcpy(gGameSave.mScriptName, "custom");
+    }
+    else
+#endif
+    {
+        strcpy(gGameSave.mMapName, gGameSession.GetMapName());
+        strcpy(gGameSave.mStyleName, gGameSession.GetStyleName());
+        strcpy(gGameSave.mScriptName, gGameSession.GetScriptName());
+        gGameSave.mMapName[24] = '\n';
+        gGameSave.mStyleName[24] = '\n';
+        gGameSave.mScriptName[24] = '\n';
+    }
     gGameSave.mMainStage = gGameSession.GetMainStageIdx();
     gGameSave.mLhv = gGameSession.GetStage();
     gGameSave.mBonusStage = gGameSession.IsBonusStage();
@@ -359,7 +372,7 @@ void ScriptManager::SaveGame(const char_type* pFileName)
 #if defined(GTA2_PORT)
     // Port: no save while the attract demo or a replay plays; the name kept for PortSaves::Write, as pFileName can
     // be the shared gTmpBuffer.
-    if (PortSaves::Replaying())
+    if (PortSaves::Replaying() || (CustomMaps::Active() && !PortSaves::SavingCustom()))
     {
         return;
     }
@@ -700,8 +713,18 @@ void ScriptManager::LoadSubScripts()
 
             if (mbPreloadMissionScripts == 1)
             {
-                sprintf(gTmpBuffer, "data\\%s\\", mScrFileName);
-                strncat(gTmpBuffer, pEntry->get_name(), pEntry->mLength);
+#if defined(GTA2_PORT)
+                if (CustomMaps::Active())
+                {
+                    if (!CustomMaps::MissionPath(mFullScrFileName, pEntry->get_name(), gTmpBuffer, sizeof(gTmpBuffer)))
+                        FatalError(Gta2Error::FileOpenError, __FILE__, __LINE__);
+                }
+                else
+#endif
+                {
+                    sprintf(gTmpBuffer, "data\\%s\\", mScrFileName);
+                    strncat(gTmpBuffer, pEntry->get_name(), pEntry->mLength);
+                }
 #if defined(GTA2_PORT)
                 // Port: a 9.6 job is read as the official V10.3 patch's, like the main script (port/docs/script_versions.md)
                 ScriptVersions::File file;

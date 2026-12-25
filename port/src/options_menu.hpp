@@ -13,6 +13,7 @@ void DrawUpdate(wchar_t* pVersion, s16 font);
 
 // After the original pages are set up.
 void Setup(Frontend* pFrontend);
+bool CustomSelected();
 
 // Input and state of the menu's page; false when another page is current.
 bool Update(Frontend* pFrontend);

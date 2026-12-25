@@ -1,4 +1,5 @@
 #include "pause_menu.hpp"
+#include "custom_maps.hpp"
 #include "autosave.hpp"
 #include "retry.hpp"
 #include "Camera.hpp"
@@ -462,7 +463,7 @@ bool HandleKey(s32 action, Player* pPlayer)
         }
         OpenSounds();
         PortMenu::Open();
-        if (PortSettings::Retry())
+        if (PortSettings::Retry() && !CustomMaps::Active())
         {
             s32 money;
             long long time;
@@ -485,10 +486,13 @@ bool HandleKey(s32 action, Player* pPlayer)
         PortMenu::OfferTranscript(Transcript(top, room));
         if (!PortSaves::Replaying() && !IsNetworkGame() && !gGameSession.IsBonusStage())
         {
-            PortSaves::Entry saves[PortSaves::kMaxSaves];
-            bool cities[PortSaves::kNumCities];
-            PortMenu::OfferSaves(saves, PortOptionsMenu::ListSaves(NULL, saves, cities), cities);
-            if (PortSettings::Autosave())
+            if (!CustomMaps::Active())
+            {
+                PortSaves::Entry saves[PortSaves::kMaxSaves];
+                bool cities[PortSaves::kNumCities];
+                PortMenu::OfferSaves(saves, PortOptionsMenu::ListSaves(NULL, saves, cities), cities);
+            }
+            if (PortSettings::Autosave() || CustomMaps::Active())
             {
                 PortMenu::OfferQuitChoices(PortAutosave::QuitSaveBlocked());
             }

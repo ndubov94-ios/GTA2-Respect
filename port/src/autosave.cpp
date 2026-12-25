@@ -1,4 +1,5 @@
 #include "autosave.hpp"
+#include "custom_maps.hpp"
 #include "frame_loop.hpp"
 #include "Camera.hpp"
 #include "Car.hpp"
@@ -47,9 +48,9 @@ s32 sFailures;
 s32 sFailedShown;
 
 // As at a church: off a job and out of a kill frenzy, and neither dead, arrested nor burning.
-bool SafeState()
+bool SafeState(bool custom = false)
 {
-    if (!PortSettings::Autosave() || !gGame_0x40 || !gScriptManager || IsNetworkGame() || gGameSession.IsBonusStage() ||
+    if ((!custom && !PortSettings::Autosave()) || !gGame_0x40 || !gScriptManager || IsNetworkGame() || gGameSession.IsBonusStage() ||
         gGame_0x40->IsExitTimerSet())
     {
         return false;
@@ -222,17 +223,23 @@ void AfterStep()
 const wchar_t* QuitSaveBlocked()
 {
     PortSaves::Spot spot;
-    if (!SafeState())
+    if (!SafeState(CustomMaps::Active()))
     {
         const bool job = gScriptManager && ((gScriptManager->mMissionFlag && *gScriptManager->mMissionFlag) ||
                                             gScriptManager->IsKillFrenzyActive());
         return job ? L"NOT DURING A JOB OR FRENZY" : L"NOT NOW";
     }
-    return SafeSpot(true) || PortRetry::LastSteadySpot(&spot) ? NULL : L"NOT HERE";
+    return SafeSpot(true) || (!CustomMaps::Active() && PortRetry::LastSteadySpot(&spot)) ? NULL : L"NOT HERE";
 }
 
 bool SaveToQuit()
 {
+    if (CustomMaps::Active())
+    {
+        char name[256];
+        return !QuitSaveBlocked() && CustomMaps::SaveName(CustomMaps::ActiveName(), gGameSession.GetPlySlotIdx(), name, sizeof(name)) &&
+            CustomMaps::EnsureSaveDirectory(CustomMaps::ActiveName()) && PortSaves::SaveCustom(name);
+    }
     if (SafeSpot(true))
     {
         return Save("save and quit");

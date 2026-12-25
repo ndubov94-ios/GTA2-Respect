@@ -95,7 +95,7 @@ void Start(const char_type* pSaveName)
         u8 mExplored[PortExplored::kBytes];
         u16 mMinute;
     } extra;
-    if (pSaveName && *pSaveName && PortSaves::IsValid(pSaveName) &&
+    if (pSaveName && *pSaveName && PortSaves::IsCurrentValid(pSaveName) &&
         PortSaves::ReadExtra(pSaveName, &extra, PortExplored::kBytes + sizeof(extra.mMinute)) ==
             PortExplored::kBytes + sizeof(extra.mMinute) &&
         extra.mMinute < 1440)

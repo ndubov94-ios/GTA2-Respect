@@ -2,6 +2,8 @@
 
 Native builds of the decompiled game with clang, 64-bit and 32-bit. Plan: `docs/port_plan.md`.
 
+For local map validation and custom stages, see [GMP inspection](docs/gmp.md).
+
 | Build | Platform layer | Toolchain file |
 |---|---|---|
 | Linux (x86_64) | SDL3, OpenGL ES 3.0 (or OpenGL 3.3 core), built-in renderer, sound and input ([docs/64bit.md](docs/64bit.md)) | `toolchain-linux64-clang.cmake` |
@@ -525,3 +527,5 @@ SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/tmp/audio.raw \
 GTA2_INPUT=100:Return,160:Return GTA2_EXIT_AT=900 GTA2GL_CAPTURE=cap,600 \
 gamescope --backend headless -W 640 -H 480 -- ./build_linux/reg2
 ```
+
+For loading maps from folders in the game menu, see [Custom maps](docs/custom-maps.md).

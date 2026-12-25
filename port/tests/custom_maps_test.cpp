@@ -84,6 +84,24 @@ int main()
     CHECK(!CustomMaps::Validate(maps[2]));
     fs::remove("data/CustomMaps/Good map/other.gmp");
     CHECK(CustomMaps::Validate(maps[2]));
+    const fs::path mapDir = "data/CustomMaps/Good map";
+    const fs::path metadata = mapDir / "map.mmp";
+    auto WriteMetadata = [&](const char* contents) {
+        std::ofstream(metadata, std::ios::binary) << contents;
+    };
+    fs::rename(mapDir / "style.STY", "data/shared.sty");
+    WriteMetadata("[Other]\r\nSTYFile = wrong.sty\r\n[MapFiles]\r\n styfile = shared.sty \r\n");
+    CHECK(CustomMaps::Validate(maps[2]) && maps[2].mStyle == "data/shared.sty");
+    WriteMetadata("[MapFiles]\nSTYFile = ../shared.sty\n");
+    CHECK(!CustomMaps::Validate(maps[2]));
+    WriteMetadata("[MapFiles]\nSTYFile = missing.sty\n");
+    CHECK(!CustomMaps::Validate(maps[2]));
+    WriteMetadata("[MapFiles]\nSTYFile = shared.sty\nSTYFile = shared.sty\n");
+    CHECK(!CustomMaps::Validate(maps[2]));
+    // A style supplied with the map takes precedence over metadata.
+    fs::rename("data/shared.sty", mapDir / "style.STY");
+    CHECK(CustomMaps::Validate(maps[2]) && maps[2].mStyle == "data/CustomMaps/Good map/style.STY");
+    fs::remove(metadata);
     // A mission referenced by the main script must be present and complete.
     {
         std::ofstream scr("data/CustomMaps/Good map/script.scr", std::ios::binary);

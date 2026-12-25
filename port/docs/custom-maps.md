@@ -10,9 +10,9 @@ restore the campaign options. Use the page controls
 to browse longer lists. Exit on the error screen returns to the list, and Retry
 checks the files again.
 
-Each map folder must contain exactly one `.gmp`, one `.sty` and one `.scr`
-file. Their names may differ. Other files are ignored. The style and script must
-be compatible with the map. For example
+Each map folder must contain exactly one `.gmp` and one `.scr` file.
+It can also contain one `.sty` file. Their names may differ. The style and
+script must be compatible with the map. For example
 
 ```text
 data/CustomMaps/My City/
@@ -22,6 +22,11 @@ data/CustomMaps/My City/
     missions/
         job.SCR
 ```
+
+If no local style is present, a single `.mmp` file can name a shared style
+installed in `data/`, using `STYFile = bil.sty` in the `[MapFiles]` section.
+The value must be a bare `.sty` filename. A local style takes precedence.
+Other files, such as preview images, are ignored.
 
 If the main script references separate mission scripts, place them in a
 subfolder named after the main script's filename without its extension.

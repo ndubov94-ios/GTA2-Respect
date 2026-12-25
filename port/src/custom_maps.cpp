@@ -110,6 +110,71 @@ std::string Extension(const std::string& name)
     return ext;
 }
 
+std::string Trim(const std::string& value)
+{
+    const size_t first = value.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos)
+        return "";
+    return value.substr(first, value.find_last_not_of(" \t\r\n") - first + 1);
+}
+
+std::string Lower(std::string value)
+{
+    for (char& c : value)
+        if (c >= 'A' && c <= 'Z')
+            c += 'a' - 'A';
+    return value;
+}
+
+// Multiplayer map metadata can name a style already installed in data/.
+// Only accept a bare filename so metadata cannot redirect outside that folder.
+bool SharedStyle(const std::string& metadata, std::string& style)
+{
+    FILE* file = fopen(HostPath(metadata).c_str(), "rb");
+    if (!file)
+        return false;
+    bool section = false, found = false, valid = true;
+    char line[1024];
+    size_t total = 0;
+    while (fgets(line, sizeof(line), file))
+    {
+        const size_t length = strlen(line);
+        total += length;
+        if (total > 65536 || (length == sizeof(line) - 1 && line[length - 1] != '\n'))
+        {
+            valid = false;
+            break;
+        }
+        std::string text = Trim(line);
+        if (text.empty() || text[0] == ';' || text[0] == '#')
+            continue;
+        if (text[0] == '[')
+        {
+            section = Lower(text) == "[mapfiles]";
+            continue;
+        }
+        const size_t equals = text.find('=');
+        if (!section || equals == std::string::npos || Lower(Trim(text.substr(0, equals))) != "styfile")
+            continue;
+        const std::string name = Trim(text.substr(equals + 1));
+        if (found || !SafeName(name) || Extension(name) != ".sty")
+        {
+            valid = false;
+            break;
+        }
+        found = true;
+        style = "data/" + name;
+        if (style.size() >= 256)
+        {
+            valid = false;
+            break;
+        }
+    }
+    valid = valid && !ferror(file);
+    fclose(file);
+    return valid && found;
+}
+
 uint32_t Read32(const unsigned char* p)
 {
     return uint32_t(p[0]) | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16 | uint32_t(p[3]) << 24;
@@ -335,10 +400,18 @@ bool Validate(Map& map)
     const std::string dir = std::string(kRoot) + "/" + map.mName;
     std::string* paths[] = {&map.mMap, &map.mStyle, &map.mScript};
     const char* exts[] = {".gmp", ".sty", ".scr"};
+    std::string metadata;
+    bool multipleMetadata = false;
     for (const Entry& entry : Entries(dir))
     {
         if (entry.mDirectory)
             continue;
+        if (Extension(entry.mName) == ".mmp")
+        {
+            if (!metadata.empty())
+                multipleMetadata = true;
+            metadata = dir + "/" + entry.mName;
+        }
         for (int i = 0; i < 3; ++i)
         {
             if (Extension(entry.mName) != exts[i])
@@ -355,6 +428,14 @@ bool Validate(Map& map)
                 return false;
             }
             *paths[i] = path;
+        }
+    }
+    if (map.mStyle.empty() && !metadata.empty())
+    {
+        if (multipleMetadata || metadata.size() >= 256 || !SharedStyle(metadata, map.mStyle))
+        {
+            map.mError = "Invalid or ambiguous MMP style reference";
+            return false;
         }
     }
     for (int i = 0; i < 3; ++i)
